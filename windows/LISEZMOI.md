@@ -7,6 +7,7 @@
 - Cliquez sur la croix `✕` en haut à droite pour le fermer.
 - Faites un clic droit sur le widget pour ouvrir le menu. Vous pouvez choisir « Quitter » ou cocher « Lancer au démarrage de Windows ». Si vous cochez cette option, laissez ensuite `WidgetAudio.exe` au même emplacement.
 - Dans le menu du clic droit, « Opacité » permet de choisir 100 %, 80 %, 65 % ou 50 %. Le widget mémorise le choix et s’affiche à 100 % au survol ou quand un menu est ouvert. L’opacité initiale est de 80 %.
+- Dans le sous-menu « Langue / Language » du clic droit, choisissez « English » ou « Français » pour imposer la langue de l’interface. Par défaut, « Automatique / Automatic » affiche le widget en français si Windows est en français, et en anglais sinon.
 
 La ligne « appels » n’apparaît, avec `⚠`, que si le périphérique de communication diffère du périphérique par défaut. À côté d’une application, il indique qu’elle utilise un autre périphérique que ces deux-là.
 
@@ -20,4 +21,4 @@ Pour recompiler le widget, lancez `build.cmd` depuis le dossier du projet.
 
 ## Rouvrir depuis la barre des tâches
 
-Menu Démarrer, taper « Widget audio », clic droit, « Épingler à la barre des tâches ». Si le dossier du widget est déplacé, le raccourci est à refaire.
+Clic droit sur `bin\WidgetAudio.exe`, « Afficher plus d’options », puis « Épingler à la barre des tâches ». Si le dossier du widget est déplacé, il faut l’épingler de nouveau.

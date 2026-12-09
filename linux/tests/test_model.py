@@ -32,7 +32,7 @@ class ViewTests(unittest.TestCase):
         )
 
     def test_builds_output_and_input_sections(self):
-        output, microphone = build_view(self.snapshot)
+        output, microphone = build_view(self.snapshot, lang="fr")
 
         self.assertEqual(output.title, "SORTIE")
         self.assertFalse(output.is_input)
@@ -47,6 +47,16 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(microphone.default_id, self.usb.id)
         self.assertEqual(microphone.devices, [self.built_in, self.usb])
         self.assertEqual(microphone.apps, [Row("● WhatsApp → " + self.built_in.name, True)])
+
+    def test_builds_english_sections_with_reported_device_and_app_names(self):
+        output, microphone = build_view(self.snapshot, lang="en")
+
+        self.assertEqual((output.title, microphone.title), ("OUTPUT", "INPUT"))
+        self.assertEqual(output.device_name, self.headphones.name)
+        self.assertEqual(microphone.device_name, self.usb.name)
+        self.assertEqual(output.apps, [Row("● Brave", False)])
+        self.assertEqual(microphone.apps, [Row("● WhatsApp → " + self.built_in.name, True)])
+        self.assertEqual(build_view(self.snapshot), [output, microphone])
 
     def test_deduplicates_by_application_and_device_id(self):
         same_device = Device(self.headphones.id, "Casque renommé")
@@ -66,14 +76,23 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(output.apps, [Row("● Brave", False), Row("● Brave → Enceintes", True)])
 
     def test_empty_snapshot(self):
-        output, microphone = build_view(Snapshot(None, None, [], [], []))
+        snapshot = Snapshot(None, None, [], [], [])
 
-        for section in (output, microphone):
-            with self.subTest(title=section.title):
-                self.assertEqual(section.device_name, "Aucun")
-                self.assertIsNone(section.default_id)
-                self.assertEqual(section.devices, [])
-                self.assertEqual(section.apps, [])
+        for lang, device_name in (("fr", "Aucun"), ("en", "None")):
+            for section in build_view(snapshot, lang=lang):
+                with self.subTest(lang=lang, title=section.title):
+                    self.assertEqual(section.device_name, device_name)
+                    self.assertIsNone(section.default_id)
+                    self.assertEqual(section.devices, [])
+                    self.assertEqual(section.apps, [])
+
+    def test_localizes_missing_device_in_warning_rows(self):
+        self.snapshot.usages.append(Usage(False, "Firefox", None))
+
+        for lang, row in (("fr", "● Firefox → Aucun"), ("en", "● Firefox → None")):
+            with self.subTest(lang=lang):
+                output, _ = build_view(self.snapshot, lang=lang)
+                self.assertEqual(output.apps[-1], Row(row, True))
 
 
 class AppNameTests(unittest.TestCase):
@@ -87,8 +106,11 @@ class AppNameTests(unittest.TestCase):
             app_name({"application.name": "", "application.process.binary": "vlc"}), "vlc"
         )
 
-    def test_falls_back_to_flux(self):
-        self.assertEqual(app_name({}), "Flux")
+    def test_localizes_unnamed_streams(self):
+        for lang, label in (("fr", "Flux"), ("en", "Stream")):
+            with self.subTest(lang=lang):
+                self.assertEqual(app_name({}, lang=lang), label)
+        self.assertEqual(app_name({}), "Stream")
 
     def test_aliases_ignore_case(self):
         cases = (

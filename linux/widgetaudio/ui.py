@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import pactl
+from .i18n import LANGUAGE_SETTINGS, config_home, load_language, resolve_language, save_language, t
 from .model import (
     Section,
     Snapshot,
@@ -58,7 +59,7 @@ _AUDIO_ERRORS = (pactl.PactlError, OSError, ValueError, KeyError, TypeError, Att
 
 
 class AudioWorker(QObject):
-    view_ready = Signal(object, str)
+    snapshot_ready = Signal(object, str)
     change_done = Signal(bool)
     settings_done = Signal(bool)
 
@@ -71,13 +72,13 @@ class AudioWorker(QObject):
     @Slot()
     def read(self) -> None:
         try:
-            view = build_view(pactl.read_snapshot(self._run))
+            snapshot = pactl.read_snapshot(self._run)
         except pactl.PactlMissing:
-            self.view_ready.emit(None, "pactl introuvable")
+            self.snapshot_ready.emit(None, "pactl_missing")
         except _AUDIO_ERRORS:
-            self.view_ready.emit(None, "Audio indisponible")
+            self.snapshot_ready.emit(None, "audio_unavailable")
         else:
-            self.view_ready.emit(view, "")
+            self.snapshot_ready.emit(snapshot, "")
 
     @Slot(bool, str)
     def change_device(self, is_input: bool, device_id: str) -> None:
@@ -165,7 +166,14 @@ class AudioWidget(QWidget):
     change_requested = Signal(bool, str)
     settings_requested = Signal()
 
-    def __init__(self, app: QApplication, desktop_file: str, desktop_entry: Callable[[], str]) -> None:
+    def __init__(
+        self,
+        app: QApplication,
+        desktop_file: str,
+        desktop_entry: Callable[[], str],
+        *,
+        language_setting: str | None = None,
+    ) -> None:
         flags = Qt.WindowType
         super().__init__(
             None, flags.Tool | flags.FramelessWindowHint | flags.WindowStaysOnTopHint | flags.WindowDoesNotAcceptFocus
@@ -173,14 +181,13 @@ class AudioWidget(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setWindowTitle("Widget audio")
         self.setObjectName("widgetAudio")
         self.setStyleSheet(_STYLE)
         self.setFixedWidth(340)
 
-        config = Path(os.environ.get("XDG_CONFIG_HOME", ""))
-        if not config.is_absolute():
-            config = Path.home() / ".config"
+        self._language_setting = load_language() if language_setting is None else language_setting
+        self._lang = resolve_language(self._language_setting, os.environ)
+        config = config_home()
         self._config = config / "widgetaudio"
         self._autostart = config / "autostart" / desktop_file
         self._desktop_entry = desktop_entry
@@ -195,16 +202,17 @@ class AudioWidget(QWidget):
         self._status_text = ""
         self._reading = self._changing = self._closing = False
         self._view: list[Section] = []
-        self._latest_view = build_view(Snapshot(None, None, [], [], []))
+        self._snapshot = Snapshot(None, None, [], [], [])
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(10, 8, 10, 8)
         outer.setSpacing(4)
-        self._close = self._icon_button("✕", "Quitter", self.close)
-        gear = self._icon_button("⚙", "Ouvrir les réglages Son", self._open_settings)
+        self._close = self._icon_button("✕", self.close)
+        self._gear = self._icon_button("⚙", self._open_settings)
+        self._headings = [QLabel(), QLabel()]
         self._device_buttons = [CaptionButton(suffix="  ▾"), CaptionButton(suffix="  ▾")]
         output_header = self._header(0)
-        output_header.addWidget(gear)
+        output_header.addWidget(self._gear)
         output_header.addWidget(self._close)
         outer.addLayout(output_header)
 
@@ -243,6 +251,7 @@ class AudioWidget(QWidget):
         self._status_timer.setSingleShot(True)
         self._status_timer.timeout.connect(self._clear_status)
 
+        self._update_language_labels()
         self._apply_view()
         self._update_opacity()
         if not self._native_wayland:
@@ -270,7 +279,7 @@ class AudioWidget(QWidget):
         self.read_requested.connect(self._worker.read, queued)
         self.change_requested.connect(self._worker.change_device, queued)
         self.settings_requested.connect(self._worker.open_settings, queued)
-        self._worker.view_ready.connect(self._receive_view, queued)
+        self._worker.snapshot_ready.connect(self._receive_snapshot, queued)
         self._worker.change_done.connect(self._device_changed, queued)
         self._worker.settings_done.connect(self._settings_opened, queued)
         self._thread.finished.connect(app.quit, queued)
@@ -281,21 +290,27 @@ class AudioWidget(QWidget):
         self._read()
 
     @staticmethod
-    def _icon_button(symbol: str, name: str, action: Callable[[], object]) -> QPushButton:
+    def _icon_button(symbol: str, action: Callable[[], object]) -> QPushButton:
         button = QPushButton(symbol)
-        button.setAccessibleName(name)
-        button.setToolTip(name)
         button.setFixedSize(26, 24)
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         button.clicked.connect(action)
         return button
 
+    def _update_language_labels(self) -> None:
+        title = t(self._lang, "title")
+        self.setWindowTitle(title)
+        QGuiApplication.setApplicationDisplayName(title)
+        for button, key in ((self._close, "quit"), (self._gear, "sound_settings")):
+            caption = t(self._lang, key)
+            button.setAccessibleName(caption)
+            button.setToolTip(caption)
+
     def _header(self, index: int) -> QHBoxLayout:
         header = QHBoxLayout()
         header.setSpacing(4)
-        title = QLabel(self._latest_view[index].title)
+        title = self._headings[index]
         title.setObjectName("heading")
-        title.setFixedWidth(56)
         header.addWidget(title)
         button = self._device_buttons[index]
         button.setMinimumHeight(24)
@@ -310,22 +325,27 @@ class AudioWidget(QWidget):
             self.read_requested.emit()
 
     @Slot(object, str)
-    def _receive_view(self, view: list[Section] | None, error: str) -> None:
+    def _receive_snapshot(self, snapshot: Snapshot | None, error: str) -> None:
         self._reading = False
         if self._closing:
             return
-        if view is not None:
-            self._latest_view = view
+        if snapshot is not None:
+            self._snapshot = snapshot
             self._apply_view()
         self._read_error = error
         self._update_status()
 
     def _apply_view(self) -> None:
         # Keep the menu and its surroundings stable until the user dismisses it.
-        if self._menu is not None or self._view == self._latest_view:
+        if self._menu is not None:
             return
-        for index, section in enumerate(self._latest_view):
+        view = build_view(self._snapshot, lang=self._lang)
+        if self._view == view:
+            return
+        for index, section in enumerate(view):
             previous = self._view[index] if self._view else None
+            if previous is None or previous.title != section.title:
+                self._headings[index].setText(section.title)
             if previous is None or previous.device_name != section.device_name:
                 self._device_buttons[index].set_caption(section.device_name)
             if previous is not None and previous.apps == section.apps:
@@ -347,7 +367,10 @@ class AudioWidget(QWidget):
                     warning.setObjectName("warning")
                     layout.addWidget(warning)
                 rows.addWidget(widget)
-        self._view = self._latest_view
+        heading_width = max(heading.fontMetrics().horizontalAdvance(heading.text()) for heading in self._headings)
+        for heading in self._headings:
+            heading.setFixedWidth(max(56, heading_width))
+        self._view = view
         self._reflow()
 
     def _show_devices(self, index: int) -> None:
@@ -364,7 +387,7 @@ class AudioWidget(QWidget):
             )
             for device in section.devices
         ]
-        self._show_menu(name, index, choices or [("Aucun périphérique", None)])
+        self._show_menu(name, index, choices or [(t(self._lang, "no_devices"), None)])
 
     def _select_device(self, is_input: bool, device_id: str) -> None:
         self._dismiss_menu()
@@ -383,7 +406,7 @@ class AudioWidget(QWidget):
         if success:
             self._clear_status()
         else:
-            self._show_status("Impossible de changer le périphérique audio.")
+            self._show_status("device_change_failed")
         self._read()
 
     def _show_menu(self, name: str, index: int, choices: list[tuple[str, Callable[[], object] | None]]) -> None:
@@ -425,16 +448,38 @@ class AudioWidget(QWidget):
         if not was_open:
             checked = "✓ " if self._autostart.is_file() else "    "
             self._show_menu("context", 0, [
-                (checked + "Lancer à l'ouverture de session", self._toggle_autostart),
-                ("Opacité  ▸", self._show_opacity_menu),
-                ("Quitter", self.close),
+                (checked + t(self._lang, "autostart"), self._toggle_autostart),
+                (t(self._lang, "opacity") + "  ▸", self._show_opacity_menu),
+                (t(self._lang, "language") + "  ▸", self._show_language_menu),
+                (t(self._lang, "quit"), self.close),
             ])
         event.accept()
 
+    def _show_language_menu(self) -> None:
+        self._dismiss_menu()
+        choices = []
+        for setting in LANGUAGE_SETTINGS:
+            checked = "✓ " if setting == self._language_setting else "    "
+            caption = checked + t(self._lang, f"language_{setting}")
+            choices.append((caption, lambda value=setting: self._set_language(value)))
+        self._show_menu("language", 0, choices)
+
+    def _set_language(self, setting: str) -> None:
+        self._dismiss_menu()
+        self._language_setting = setting
+        self._lang = resolve_language(setting, os.environ)
+        self._update_language_labels()
+        self._apply_view()
+        if save_language(setting):
+            self._update_status()
+        else:
+            self._show_status("language_save_failed")
+
     def _show_opacity_menu(self) -> None:
         self._dismiss_menu()
+        format_percent = t(self._lang, "opacity_percent")
         self._show_menu("opacity", 0, [
-            (f"{'✓ ' if percent == self._opacity else '    '}{percent} %",
+            (("✓ " if percent == self._opacity else "    ") + format_percent.format(percent=percent),
              lambda value=percent: self._set_opacity(value))
             for percent in (100, 80, 65, 50)
         ])
@@ -443,7 +488,7 @@ class AudioWidget(QWidget):
         self._opacity = percent
         self._dismiss_menu()
         if not _write_setting(self._config / "opacity", f"{percent}\n"):
-            self._show_status("Impossible de mémoriser l’opacité.")
+            self._show_status("opacity_save_failed")
 
     def _toggle_autostart(self) -> None:
         self._dismiss_menu()
@@ -453,7 +498,7 @@ class AudioWidget(QWidget):
             elif not _write_setting(self._autostart, self._desktop_entry()):
                 raise OSError
         except (OSError, ValueError, KeyError):
-            self._show_status("Impossible de modifier le démarrage automatique.")
+            self._show_status("autostart_change_failed")
 
     @Slot()
     def _open_settings(self) -> None:
@@ -463,10 +508,10 @@ class AudioWidget(QWidget):
     @Slot(bool)
     def _settings_opened(self, success: bool) -> None:
         if not self._closing and not success:
-            self._show_status("Réglages Son indisponibles.")
+            self._show_status("sound_settings_unavailable")
 
-    def _show_status(self, text: str) -> None:
-        self._action_status = text
+    def _show_status(self, key: str) -> None:
+        self._action_status = key
         self._status_timer.start(3500)
         self._update_status()
 
@@ -477,7 +522,10 @@ class AudioWidget(QWidget):
         self._update_status()
 
     def _update_status(self) -> None:
-        text = self._read_error if self._read_error == "pactl introuvable" else self._action_status or self._read_error
+        key = self._read_error
+        if key != "pactl_missing" and self._action_status:
+            key = self._action_status
+        text = t(self._lang, key) if key else ""
         if text != self._status_text:
             self._status_text = text
             self._status.set_caption(text)

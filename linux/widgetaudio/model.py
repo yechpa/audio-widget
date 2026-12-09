@@ -3,6 +3,8 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
+from .i18n import t
+
 
 @dataclass(frozen=True)
 class Device:
@@ -13,7 +15,7 @@ class Device:
 @dataclass(frozen=True)
 class Usage:
     is_input: bool
-    app: str
+    app: str | None
     device: Device | None
 
 
@@ -42,10 +44,10 @@ class Section:
     apps: list[Row]
 
 
-def build_view(s: Snapshot) -> list[Section]:
+def build_view(s: Snapshot, lang: str = "en") -> list[Section]:
     return [
-        _build_section("SORTIE", False, s.default_output, s.outputs, s.usages),
-        _build_section("MICRO", True, s.default_input, s.inputs, s.usages),
+        _build_section(t(lang, "output"), False, s.default_output, s.outputs, s.usages, lang),
+        _build_section(t(lang, "input"), True, s.default_input, s.inputs, s.usages, lang),
     ]
 
 
@@ -55,10 +57,11 @@ def _build_section(
     default: Device | None,
     devices: list[Device],
     usages: list[Usage],
+    lang: str,
 ) -> Section:
     default_id = default.id if default is not None else None
     apps: list[Row] = []
-    seen: set[tuple[str, str | None]] = set()
+    seen: set[tuple[str | None, str | None]] = set()
 
     for usage in usages:
         if usage.is_input != is_input:
@@ -71,16 +74,16 @@ def _build_section(
         seen.add(key)
 
         warning = device_id != default_id
-        text = f"● {usage.app}"
+        text = f"● {usage.app or t(lang, 'stream')}"
         if warning:
-            text += f" → {_device_name(usage.device)}"
+            text += f" → {_device_name(usage.device, lang)}"
         apps.append(Row(text, warning))
 
-    return Section(title, is_input, _device_name(default), default_id, list(devices), apps)
+    return Section(title, is_input, _device_name(default, lang), default_id, list(devices), apps)
 
 
-def _device_name(device: Device | None) -> str:
-    return device.name if device is not None else "Aucun"
+def _device_name(device: Device | None, lang: str) -> str:
+    return device.name if device is not None else t(lang, "none")
 
 
 _APP_ALIASES = {
@@ -96,9 +99,13 @@ _APP_ALIASES = {
 }
 
 
-def app_name(props: dict[str, str]) -> str:
-    name = props.get("application.name") or props.get("application.process.binary") or "Flux"
-    return _APP_ALIASES.get(name.casefold(), name)
+def reported_app_name(props: dict[str, str]) -> str | None:
+    name = props.get("application.name") or props.get("application.process.binary")
+    return _APP_ALIASES.get(name.casefold(), name) if name else None
+
+
+def app_name(props: dict[str, str], lang: str = "en") -> str:
+    return reported_app_name(props) or t(lang, "stream")
 
 
 def sound_settings_commands(desktop: str, which: Callable[[str], str | None]) -> list[list[str]]:

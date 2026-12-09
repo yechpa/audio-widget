@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Widget audio
-Comment=Voir et choisir les périphériques audio
+Comment=Show and choose the audio devices
+Comment[fr]=Voir et choisir les périphériques audio
 Exec=${python} -m widgetaudio
 Path=${project}
 Icon=audio-card

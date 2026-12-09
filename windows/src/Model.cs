@@ -11,8 +11,15 @@ internal sealed class Usage
 {
     public bool IsInput;
     public int ProcessId;
-    public string AppName;
     public Device Device;
+
+    private string appName;
+
+    public string AppName
+    {
+        get { return appName ?? AppNames.ProcessFallback(ProcessId); }
+        set { appName = value; }
+    }
 }
 
 internal sealed class Snapshot
@@ -55,8 +62,8 @@ internal static class ViewBuilder
     {
         return new List<Section>
         {
-            BuildSection("SORTIE", false, snapshot.DefaultOutput, snapshot.CommOutput, snapshot.Outputs, snapshot.Usages),
-            BuildSection("MICRO", true, snapshot.DefaultInput, snapshot.CommInput, snapshot.Inputs, snapshot.Usages)
+            BuildSection(Loc.T("Output"), false, snapshot.DefaultOutput, snapshot.CommOutput, snapshot.Outputs, snapshot.Usages),
+            BuildSection(Loc.T("Input"), true, snapshot.DefaultInput, snapshot.CommInput, snapshot.Inputs, snapshot.Usages)
         };
     }
 
@@ -112,7 +119,7 @@ internal static class ViewBuilder
             // Shown only when the calls setting differs from the default.
             Comm = SameDevice(defaultDevice, commDevice) ? null : new Row
             {
-                Text = "appels : " + GetDeviceName(commDevice),
+                Text = Loc.T("Calls", GetDeviceName(commDevice)),
                 Warning = true
             },
             Apps = new List<Row>()
@@ -128,17 +135,14 @@ internal static class ViewBuilder
                 continue;
 
             string deviceId = usage.Device == null ? null : usage.Device.Id;
-            if (!seen.Add(Tuple.Create(usage.AppName, deviceId)))
+            string appName = usage.AppName;
+            if (!seen.Add(Tuple.Create(appName, deviceId)))
                 continue;
 
             bool onDefault = SameDevice(usage.Device, defaultDevice);
-            string text = "● " + usage.AppName;
-            if (!onDefault)
-                text += " → " + GetDeviceName(usage.Device);
-
             section.Apps.Add(new Row
             {
-                Text = text,
+                Text = onDefault ? Loc.T("AppRow", appName) : Loc.T("AppOnDevice", appName, GetDeviceName(usage.Device)),
                 Warning = !onDefault && !SameDevice(usage.Device, commDevice)
             });
         }
@@ -148,7 +152,7 @@ internal static class ViewBuilder
 
     private static string GetDeviceName(Device device)
     {
-        return device == null ? "Aucun" : device.Name;
+        return device == null ? Loc.T("None") : device.Name;
     }
 
     private static bool SameDevice(Device first, Device second)
@@ -162,11 +166,11 @@ internal static class ViewBuilder
 
 internal static class AppNames
 {
-    public static string Resolve(int pid, Func<int, ProcInfo> lookup)
+    public static string Resolve(int pid, Func<int, ProcInfo> lookup, bool includeFallback = true)
     {
         ProcInfo process = lookup(pid);
         if (process == null || string.IsNullOrEmpty(process.Name))
-            return "Processus " + pid;
+            return includeFallback ? ProcessFallback(pid) : null;
 
         if (!IsWebView2(process.Name))
             return DisplayName(process.Name);
@@ -186,7 +190,12 @@ internal static class AppNames
                 return DisplayName(process.Name);
         }
 
-        return "WebView2";
+        return Loc.T("WebView2");
+    }
+
+    public static string ProcessFallback(int pid)
+    {
+        return Loc.T("Process", pid);
     }
 
     private static bool IsWebView2(string name)
@@ -200,16 +209,16 @@ internal static class AppNames
         {
             case "ms-teams":
             case "teams":
-                return "Teams";
+                return Loc.T("Teams");
             case "whatsapp":
             case "whatsapp.root":
-                return "WhatsApp";
+                return Loc.T("WhatsApp");
             case "chrome":
-                return "Chrome";
+                return Loc.T("Chrome");
             case "msedge":
-                return "Edge";
+                return Loc.T("Edge");
             case "brave":
-                return "Brave";
+                return Loc.T("Brave");
             default:
                 return name;
         }

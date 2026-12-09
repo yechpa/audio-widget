@@ -4,7 +4,7 @@ import json
 import subprocess
 from collections.abc import Callable
 
-from .model import Device, Snapshot, Usage, app_name
+from .model import Device, Snapshot, Usage, reported_app_name
 
 
 Runner = Callable[[list[str]], str]
@@ -120,5 +120,5 @@ def _read_usages(run: Runner, is_input: bool, devices: dict[int, Device]) -> lis
     for stream in _active_streams(run, kind):
         device = devices.get(stream.get(device_field))
         if device is not None:
-            usages.append(Usage(is_input, app_name(stream.get("properties") or {}), device))
+            usages.append(Usage(is_input, reported_app_name(stream.get("properties") or {}), device))
     return usages

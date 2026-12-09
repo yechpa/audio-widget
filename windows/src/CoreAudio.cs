@@ -47,8 +47,9 @@ internal static class AudioReader
                 ProcInfo info;
                 return processes.TryGetValue(pid, out info) ? info : null;
             };
+            // Resolve missing names when displaying the snapshot, using the current language.
             foreach (Usage usage in snapshot.Usages)
-                usage.AppName = AppNames.Resolve(usage.ProcessId, lookup);
+                usage.AppName = AppNames.Resolve(usage.ProcessId, lookup, includeFallback: false);
         }
 
         return snapshot;

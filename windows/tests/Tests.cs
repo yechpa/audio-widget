@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Text;
+using System.Threading;
 
 internal static class Tests
 {
@@ -26,9 +28,11 @@ internal static class Tests
                 return outputsOk && inputsOk ? 0 : 1;
             }
 
-            CheckDeviceRows();
-            CheckEmptySnapshot();
-            CheckAppNames();
+            CheckLanguageResolution();
+            CheckCatalogs();
+            CheckLocalizedView("fr", "SORTIE", "MICRO", "Aucun", "appels : ", "Processus 42");
+            CheckLocalizedView("en", "OUTPUT", "INPUT", "None", "calls: ", "Process 42");
+            CheckChangingLanguage();
             // control.exe ouvre rien si l'argument contient des guillemets.
             Check.Equal("mmsys.cpl,,1", SoundPanel.Arguments);
             CheckPlacement();
@@ -49,6 +53,7 @@ internal static class Tests
 
     private static void PrintProbe()
     {
+        Loc.Setting = "fr";
         Snapshot snapshot = AudioReader.Read();
         PrintDefault("Sortie par défaut", snapshot.DefaultOutput);
         PrintDefault("Sortie de communication", snapshot.CommOutput);
@@ -90,7 +95,108 @@ internal static class Tests
         return success;
     }
 
-    private static void CheckDeviceRows()
+    private static void CheckLanguageResolution()
+    {
+        Check.Equal("fr", Loc.Resolve("auto", "fr"));
+        Check.Equal("fr", Loc.Resolve("auto", "fr-CA"));
+        Check.Equal("fr", Loc.Resolve("auto", "FR-FR"));
+        Check.Equal("en", Loc.Resolve("auto", "de-DE"));
+        Check.Equal("en", Loc.Resolve("auto", null));
+        Check.Equal("en", Loc.Resolve("en", "fr"));
+        Check.Equal("fr", Loc.Resolve("fr", "en"));
+        Check.Equal("fr", Loc.Resolve("unknown", "fr"));
+        Check.Equal("en", Loc.Resolve("unknown", "en"));
+        Check.Equal("fr", Loc.Resolve(null, "fr"));
+        Check.Equal("en", Loc.Resolve("", "en"));
+
+        Check.Equal("auto", Loc.Setting);
+        CultureInfo previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            Thread.CurrentThread.CurrentUICulture = CultureInfo.GetCultureInfo("fr-CA");
+            Check.Equal("fr", Loc.CurrentLanguage);
+            Loc.Setting = "unknown";
+            Check.Equal("auto", Loc.Setting);
+            Check.Equal("fr", Loc.CurrentLanguage);
+            Thread.CurrentThread.CurrentUICulture = CultureInfo.GetCultureInfo("de-DE");
+            Check.Equal("en", Loc.CurrentLanguage);
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentUICulture = previousCulture;
+        }
+    }
+
+    private static void CheckCatalogs()
+    {
+        var english = Loc.Catalog("en");
+        var french = Loc.Catalog("fr");
+        Check.Equal(true, english.Count > 0);
+        Check.Equal(true, new HashSet<string>(english.Keys).SetEquals(french.Keys));
+        foreach (string key in english.Keys)
+        {
+            Check.Equal(key, string.IsNullOrWhiteSpace(english[key]) ? null : key);
+            Check.Equal(key, string.IsNullOrWhiteSpace(french[key]) ? null : key);
+        }
+
+        Loc.Setting = "fr";
+        CheckMenuText("Langue", "Automatique", "Quitter", "Opacité", "Lancer au démarrage de Windows",
+            "Ouvrir le panneau Son", "Flux", "Lancer à l’ouverture de session", "Aucun périphérique actif");
+        Check.Equal("Impossible d’ouvrir le panneau Son.", Loc.T("SoundSettingsFailed"));
+        Check.Equal("Impossible de changer le périphérique audio.", Loc.T("DeviceChangeFailed"));
+        Loc.Setting = "en";
+        CheckMenuText("Language", "Automatic", "Quit", "Opacity", "Start with Windows",
+            "Open Sound settings", "Stream", "Start at login", "No active audio device");
+        Check.Equal("Could not open Sound settings.", Loc.T("SoundSettingsFailed"));
+        Check.Equal("Could not change the audio device.", Loc.T("DeviceChangeFailed"));
+    }
+
+    private static void CheckMenuText(string language, string automatic, string quit, string opacity,
+        string startWithWindows, string soundSettings, string stream, string startAtLogin, string noActiveDevice)
+    {
+        Check.Equal(language, Loc.T("Language"));
+        Check.Equal(automatic, Loc.T("Automatic"));
+        Check.Equal("English", Loc.T("English"));
+        Check.Equal("Français", Loc.T("French"));
+        Check.Equal(quit, Loc.T("Quit"));
+        Check.Equal(opacity, Loc.T("Opacity"));
+        Check.Equal(startWithWindows, Loc.T("StartWithWindows"));
+        Check.Equal(soundSettings, Loc.T("OpenSoundSettings"));
+        Check.Equal(stream, Loc.T("Stream"));
+        Check.Equal(startAtLogin, Loc.T("StartAtLogin"));
+        Check.Equal(noActiveDevice, Loc.T("NoActiveDevice"));
+    }
+
+    private static void CheckLocalizedView(string language, string output, string input, string none,
+        string callsPrefix, string processFallback)
+    {
+        Loc.Setting = language;
+        Check.Equal(language, Loc.CurrentLanguage);
+        CheckDeviceRows(output, input, callsPrefix);
+        CheckEmptySnapshot(none);
+        CheckAppNames(processFallback);
+    }
+
+    private static void CheckChangingLanguage()
+    {
+        Loc.Setting = "fr";
+        var snapshot = new Snapshot();
+        snapshot.Usages.Add(new Usage
+        {
+            ProcessId = 42,
+            AppName = AppNames.Resolve(42, pid => null, includeFallback: false)
+        });
+
+        var french = ViewBuilder.Build(snapshot);
+        Check.Equal("● Processus 42", french[0].Apps[0].Text);
+
+        Loc.Setting = "en";
+        var english = ViewBuilder.Build(snapshot);
+        Check.Equal("● Process 42", english[0].Apps[0].Text);
+        Check.Equal(false, ViewBuilder.SameView(french, english));
+    }
+
+    private static void CheckDeviceRows(string output, string input, string callsPrefix)
     {
         var headphones = new Device { Id = "headphones", Name = "Casque" };
         var handsFree = new Device { Id = "hands-free", Name = "Casque Hands-Free" };
@@ -111,8 +217,9 @@ internal static class Tests
         };
 
         var view = ViewBuilder.Build(snapshot);
-        Check.Equal("SORTIE", view[0].Title);
-        Check.Equal("appels : " + handsFree.Name, view[0].Comm.Text);
+        Check.Equal(output, view[0].Title);
+        Check.Equal(input, view[1].Title);
+        Check.Equal(callsPrefix + handsFree.Name, view[0].Comm.Text);
         Check.Equal(true, view[0].Comm.Warning);
         Check.Equal(null, view[1].Comm); // réglages identiques : ligne masquée
         Check.Equal("● Teams", view[0].Apps[0].Text);
@@ -144,19 +251,20 @@ internal static class Tests
         Check.Equal(1, ViewBuilder.Build(snapshot)[0].Apps.Count);
     }
 
-    private static void CheckEmptySnapshot()
+    private static void CheckEmptySnapshot(string none)
     {
         var empty = ViewBuilder.Build(new Snapshot { Usages = new List<Usage>() });
-        Check.Equal("Aucun", empty[1].DeviceName);
+        Check.Equal(none, empty[0].DeviceName);
+        Check.Equal(none, empty[1].DeviceName);
         Check.Equal(null, empty[1].Comm);
     }
 
-    private static void CheckAppNames()
+    private static void CheckAppNames(string processFallback)
     {
         Check.Equal("Teams", AppNames.Resolve(1, Fake("ms-teams")));
         Check.Equal("WhatsApp", AppNames.Resolve(1, Fake("WhatsApp.Root")));
         Check.Equal("WhatsApp", AppNames.Resolve(3, Chain("msedgewebview2", "msedgewebview2", "WhatsApp.Root")));
-        Check.Equal("Processus 42", AppNames.Resolve(42, pid => null));
+        Check.Equal(processFallback, AppNames.Resolve(42, pid => null));
         Check.Equal("WebView2", AppNames.Resolve(5, SelfParent("msedgewebview2")));
         Check.Equal("Brave", AppNames.Resolve(1, Fake("brave")));
         Check.Equal("vlc", AppNames.Resolve(1, Fake("vlc")));

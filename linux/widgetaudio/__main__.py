@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 from string import Template
 
+from .i18n import load_language, resolve_language, t
+
 
 DESKTOP_FILE = "widget-audio.desktop"
 
@@ -39,24 +41,26 @@ def main() -> int:
 
     from .ui import AudioWidget
 
+    language_setting = load_language()
+    lang = resolve_language(language_setting, os.environ)
     runtime = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
     if not runtime:
-        print("Dossier d’exécution introuvable.", file=sys.stderr)
+        print(t(lang, "runtime_missing"), file=sys.stderr)
         return 1
     lock = QLockFile(str(Path(runtime) / "widgetaudio.lock"))
     lock.setStaleLockTime(0)
     if not lock.tryLock(0):
         if lock.error() == QLockFile.LockError.LockFailedError:
             return 0
-        print("Impossible de verrouiller le widget audio.", file=sys.stderr)
+        print(t(lang, "lock_failed"), file=sys.stderr)
         return 1
 
     try:
         app = QApplication(sys.argv)
-        app.setApplicationName("Widget audio")
+        app.setApplicationName(t(lang, "title"))
         app.setDesktopFileName(Path(DESKTOP_FILE).stem)
         app.setQuitOnLastWindowClosed(False)
-        widget = AudioWidget(app, DESKTOP_FILE, desktop_entry)
+        widget = AudioWidget(app, DESKTOP_FILE, desktop_entry, language_setting=language_setting)
         try:
             widget.show()
             return app.exec()

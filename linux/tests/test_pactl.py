@@ -4,8 +4,8 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from widgetaudio.model import Device, Snapshot, Usage, build_view
-from widgetaudio.pactl import PactlError, read_snapshot, set_default, system_runner
+from widgetaudio.model import Device, Row, Snapshot, build_view
+from widgetaudio.pactl import PactlError, PactlMissing, read_snapshot, set_default, system_runner
 
 
 SPEAKERS = Device("alsa_output.pci-0000_00_1f.3.analog-stereo", "Built-in Audio Analog Stereo")
@@ -118,12 +118,18 @@ class ReadSnapshotTests(unittest.TestCase):
         self.assertEqual(snapshot.default_input, USB_MIC)
         self.assertCountEqual(snapshot.outputs, [SPEAKERS, HEADSET])
         self.assertCountEqual(snapshot.inputs, [BUILT_IN_MIC, USB_MIC])
-        self.assertCountEqual(snapshot.usages, [
-            Usage(False, "Brave", SPEAKERS),
-            Usage(False, "Flux", HEADSET),
-            Usage(True, "Teams", BUILT_IN_MIC),
-            Usage(True, "Flux", BUILT_IN_MIC),
-        ])
+        self.assertEqual(len(snapshot.usages), 4)
+        for lang, fallback in (("fr", "Flux"), ("en", "Stream")):
+            with self.subTest(lang=lang):
+                output, microphone = build_view(snapshot, lang=lang)
+                self.assertCountEqual(output.apps, [
+                    Row(f"● Brave → {SPEAKERS.name}", True),
+                    Row(f"● {fallback}", False),
+                ])
+                self.assertCountEqual(microphone.apps, [
+                    Row(f"● Teams → {BUILT_IN_MIC.name}", True),
+                    Row(f"● {fallback} → {BUILT_IN_MIC.name}", True),
+                ])
 
     def test_excludes_monitor_names_with_null_or_missing_monitor_of_sink(self):
         sources = json.loads(SAMPLE_RESPONSES[LIST_SOURCES])
@@ -137,7 +143,7 @@ class ReadSnapshotTests(unittest.TestCase):
 
         self.assertCountEqual(snapshot.inputs, [BUILT_IN_MIC, USB_MIC])
 
-    def test_empty_device_lists_show_aucun_for_both_directions(self):
+    def test_empty_device_lists_show_localized_fallback_for_both_directions(self):
         run = FakeRunner({
             GET_DEFAULT_SINK: "\n",
             GET_DEFAULT_SOURCE: "\n",
@@ -150,9 +156,10 @@ class ReadSnapshotTests(unittest.TestCase):
         snapshot = read_snapshot(run)
 
         self.assertEqual(snapshot, Snapshot(None, None, [], [], []))
-        self.assertEqual(
-            [section.device_name for section in build_view(snapshot)], ["Aucun", "Aucun"]
-        )
+        for lang, fallback in (("fr", "Aucun"), ("en", "None")):
+            with self.subTest(lang=lang):
+                view = build_view(snapshot, lang=lang)
+                self.assertEqual([section.device_name for section in view], [fallback, fallback])
 
     def test_failed_read_leaves_previous_view_usable_and_next_read_recovers(self):
         cases = (
@@ -183,10 +190,10 @@ class ReadSnapshotTests(unittest.TestCase):
 
 
 class SystemRunnerTests(unittest.TestCase):
-    def test_missing_pactl_reports_pactl_introuvable(self):
+    def test_missing_pactl_raises_specific_error(self):
         missing = FileNotFoundError(errno.ENOENT, "No such file or directory", "pactl")
         with patch("subprocess.run", side_effect=missing):
-            with self.assertRaisesRegex(PactlError, "(?i)pactl introuvable"):
+            with self.assertRaises(PactlMissing):
                 read_snapshot(system_runner)
 
     def test_timeout_becomes_pactl_error_and_command_runs_without_shell(self):

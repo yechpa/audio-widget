@@ -23,6 +23,7 @@ internal static class WidgetProgram
 
             WidgetNative.EnablePerMonitorDpi();
             Application.EnableVisualStyles();
+            Loc.Load();
             using (var widget = new AudioWidget())
                 Application.Run(widget);
         }
@@ -50,13 +51,18 @@ internal sealed class AudioWidget : Form
     private readonly Timer statusTimer = new Timer { Interval = 4000 };
     private readonly NoActivateMenu settingsMenu = new NoActivateMenu();
     private readonly NoActivateMenu opacityMenu = new NoActivateMenu();
+    private readonly NoActivateMenu languageMenu = new NoActivateMenu();
     private readonly NoActivateMenu deviceMenu = new NoActivateMenu();
-    private readonly ToolStripMenuItem startWithWindows = new ToolStripMenuItem("Lancer au démarrage de Windows");
+    private readonly ToolStripMenuItem startWithWindows = new ToolStripMenuItem();
+    private readonly ToolStripMenuItem opacityItem = new ToolStripMenuItem();
+    private readonly ToolStripMenuItem languageItem = new ToolStripMenuItem();
+    private readonly ToolStripMenuItem quit = new ToolStripMenuItem();
     private readonly NameToolTips toolTips = new NameToolTips();
     private readonly List<Line> lines = new List<Line>();
     private readonly Rectangle[] deviceButtons = new Rectangle[2];
     private readonly int dragButton = SystemInformation.MouseButtonsSwapped ? 2 : 1;
 
+    private Snapshot snapshot;
     private List<Section> view;
     private Font textFont;
     private Font headingFont;
@@ -69,11 +75,10 @@ internal sealed class AudioWidget : Form
     private Point dragOffset;
     private bool dragging;
     private WidgetAction pressedAction;
-    private string status;
+    private string statusKey;
 
     public AudioWidget()
     {
-        Text = "Widget audio";
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
@@ -92,10 +97,10 @@ internal sealed class AudioWidget : Form
             if (WidgetSettings.SetStartup(!startWithWindows.Checked))
                 startWithWindows.Checked = !startWithWindows.Checked;
         };
-        var opacityItem = new ToolStripMenuItem("Opacité") { DropDown = opacityMenu };
+        opacityItem.DropDown = opacityMenu;
         foreach (int percent in new[] { 100, 80, 65, 50 })
         {
-            var choice = new ToolStripMenuItem(percent + " %") { Tag = percent };
+            var choice = new ToolStripMenuItem { Tag = percent };
             choice.Click += delegate
             {
                 idleOpacity = percent;
@@ -105,16 +110,24 @@ internal sealed class AudioWidget : Form
             opacityMenu.Items.Add(choice);
         }
 
-        var quit = new ToolStripMenuItem("Quitter");
+        languageItem.DropDown = languageMenu;
+        AddLanguageChoice(Loc.Auto, "Automatic");
+        AddLanguageChoice(Loc.English, "English");
+        AddLanguageChoice(Loc.French, "French");
+
         quit.Click += delegate { CloseMenus(); Close(); };
         settingsMenu.Items.Add(startWithWindows);
         settingsMenu.Items.Add(opacityItem);
+        settingsMenu.Items.Add(languageItem);
         settingsMenu.Items.Add(quit);
         settingsMenu.VisibleChanged += delegate { UpdateOpacity(); };
         opacityMenu.VisibleChanged += delegate { UpdateOpacity(); };
+        languageMenu.VisibleChanged += delegate { UpdateOpacity(); };
         deviceMenu.VisibleChanged += delegate { UpdateOpacity(); };
 
-        view = ViewBuilder.Build(ReadAudio() ?? new Snapshot());
+        UpdateLanguageText();
+        snapshot = ReadAudio() ?? new Snapshot();
+        view = ViewBuilder.Build(snapshot);
         PositionInitially();
         statusTimer.Tick += delegate { SetStatus(null); };
         pointerTimer.Tick += TrackPointer;
@@ -164,7 +177,7 @@ internal sealed class AudioWidget : Form
         {
             TextRenderer.DrawText(e.Graphics, line.Text, line.Font, line.Bounds, line.Color, DrawFlags);
             if (!line.WarningBounds.IsEmpty)
-                DrawSymbol(e.Graphics, "⚠", line.WarningBounds, WarningText);
+                DrawSymbol(e.Graphics, Loc.T("WarningSymbol"), line.WarningBounds, WarningText);
         }
 
         if (symbolFont != null)
@@ -173,10 +186,10 @@ internal sealed class AudioWidget : Form
             foreach (Rectangle button in deviceButtons)
             {
                 var arrow = new Rectangle(button.Right - arrowWidth, button.Top, arrowWidth, button.Height);
-                DrawSymbol(e.Graphics, "▾", arrow, SecondaryText);
+                DrawSymbol(e.Graphics, Loc.T("DropdownSymbol"), arrow, SecondaryText);
             }
-            DrawSymbol(e.Graphics, "⚙", gearButton, SecondaryText);
-            DrawSymbol(e.Graphics, "✕", closeButton, SecondaryText);
+            DrawSymbol(e.Graphics, Loc.T("SettingsSymbol"), gearButton, SecondaryText);
+            DrawSymbol(e.Graphics, Loc.T("CloseSymbol"), closeButton, SecondaryText);
         }
         base.OnPaint(e);
     }
@@ -259,7 +272,40 @@ internal sealed class AudioWidget : Form
             foreach (ToolStripMenuItem choice in opacityMenu.Items)
                 choice.Checked = (int)choice.Tag == idleOpacity;
             opacityMenu.Font = textFont;
+            languageMenu.Font = textFont;
             ShowMenu(settingsMenu, e.Location);
+        }
+    }
+
+    private void AddLanguageChoice(string setting, string labelKey)
+    {
+        var choice = new ToolStripMenuItem { Name = labelKey, Tag = setting };
+        choice.Click += delegate
+        {
+            CloseMenus();
+            Loc.Setting = setting;
+            Loc.Save();
+            UpdateLanguageText();
+            RefreshView(true);
+        };
+        languageMenu.Items.Add(choice);
+    }
+
+    private void UpdateLanguageText()
+    {
+        Text = Loc.T("WindowTitle");
+        startWithWindows.Text = Loc.T("StartWithWindows");
+        opacityItem.Text = Loc.T("Opacity");
+        languageItem.Text = Loc.T("Language");
+        quit.Text = Loc.T("Quit");
+
+        foreach (ToolStripMenuItem choice in opacityMenu.Items)
+            choice.Text = Loc.T("Percentage", (int)choice.Tag);
+
+        foreach (ToolStripMenuItem choice in languageMenu.Items)
+        {
+            choice.Text = Loc.T(choice.Name);
+            choice.Checked = (string)choice.Tag == Loc.Setting;
         }
     }
 
@@ -296,14 +342,14 @@ internal sealed class AudioWidget : Form
             {
                 CloseMenus();
                 bool applied = PolicyConfig.SetDefault(device.Id);
-                SetStatus(applied ? null : "Impossible de changer le périphérique audio.");
+                SetStatus(applied ? null : "DeviceChangeFailed");
                 RefreshAudio(this, EventArgs.Empty);
             };
             deviceMenu.Items.Add(item);
         }
 
         if (deviceMenu.Items.Count == 0)
-            deviceMenu.Items.Add(new ToolStripMenuItem("Aucun périphérique actif") { Enabled = false });
+            deviceMenu.Items.Add(new ToolStripMenuItem(Loc.T("NoActiveDevice")) { Enabled = false });
 
         Rectangle button = deviceButtons[sectionIndex];
         ShowMenu(deviceMenu, new Point(button.Left, button.Bottom));
@@ -320,6 +366,8 @@ internal sealed class AudioWidget : Form
     {
         if (opacityMenu.Visible)
             opacityMenu.Close();
+        if (languageMenu.Visible)
+            languageMenu.Close();
         if (settingsMenu.Visible)
             settingsMenu.Close();
         if (deviceMenu.Visible)
@@ -328,7 +376,7 @@ internal sealed class AudioWidget : Form
 
     private bool AnyMenuVisible
     {
-        get { return settingsMenu.Visible || opacityMenu.Visible || deviceMenu.Visible; }
+        get { return settingsMenu.Visible || opacityMenu.Visible || languageMenu.Visible || deviceMenu.Visible; }
     }
 
     private void UpdateOpacity()
@@ -348,20 +396,20 @@ internal sealed class AudioWidget : Form
         }
         catch (Exception)
         {
-            SetStatus("Impossible d’ouvrir le panneau Son.");
+            SetStatus("SoundSettingsFailed");
         }
     }
 
-    private void SetStatus(string message)
+    private void SetStatus(string key)
     {
         statusTimer.Stop();
-        if (status != message)
+        if (statusKey != key)
         {
-            status = message;
+            statusKey = key;
             UpdateLayout(Location);
         }
 
-        if (message != null)
+        if (key != null)
             statusTimer.Start();
     }
 
@@ -382,6 +430,7 @@ internal sealed class AudioWidget : Form
             toolTips.Dispose();
             settingsMenu.Dispose();
             opacityMenu.Dispose();
+            languageMenu.Dispose();
             deviceMenu.Dispose();
             DisposeFonts();
         }
@@ -404,12 +453,18 @@ internal sealed class AudioWidget : Form
 
     private void RefreshAudio(object sender, EventArgs e)
     {
-        Snapshot snapshot = ReadAudio();
-        if (snapshot == null)
+        Snapshot next = ReadAudio();
+        if (next == null)
             return;
 
+        snapshot = next;
+        RefreshView(false);
+    }
+
+    private void RefreshView(bool forceLayout)
+    {
         List<Section> next = ViewBuilder.Build(snapshot);
-        if (ViewBuilder.SameView(view, next))
+        if (!forceLayout && ViewBuilder.SameView(view, next))
             return;
 
         view = next;
@@ -456,6 +511,7 @@ internal sealed class AudioWidget : Form
         dpi = newDpi;
         settingsMenu.ResetFont();
         opacityMenu.ResetFont();
+        languageMenu.ResetFont();
         deviceMenu.ResetFont();
         DisposeFonts();
         textFont = new Font("Segoe UI", ScalePixel(13), FontStyle.Regular, GraphicsUnit.Pixel);
@@ -486,6 +542,9 @@ internal sealed class AudioWidget : Form
         int inset = ScalePixel(12);
         int detailInset = ScalePixel(21);
         int deviceStart = ScalePixel(67);
+        foreach (Section section in view)
+            deviceStart = Math.Max(deviceStart, inset + Measure(section.Title, headingFont));
+
         int rowHeight = ScalePixel(22);
         int y = ScalePixel(8);
         closeButton = new Rectangle(width - ScalePixel(31), y, ScalePixel(25), rowHeight);
@@ -523,10 +582,10 @@ internal sealed class AudioWidget : Form
             }
         }
 
-        if (status != null)
+        if (statusKey != null)
         {
             y += ScalePixel(6);
-            AddLine(status, textFont, WarningText, inset, y, width - inset, rowHeight, false);
+            AddLine(Loc.T(statusKey), textFont, WarningText, inset, y, width - inset, rowHeight, false);
             y += rowHeight;
         }
 
@@ -557,6 +616,7 @@ internal sealed class AudioWidget : Form
         if (Measure(text, font) <= width)
             return text;
 
+        string ellipsis = Loc.T("Ellipsis");
         // Search text-element boundaries to keep surrogate pairs and combining marks together.
         int[] starts = StringInfo.ParseCombiningCharacters(text);
         int low = 0;
@@ -564,13 +624,13 @@ internal sealed class AudioWidget : Form
         while (low < high)
         {
             int mid = low + (high - low + 1) / 2;
-            if (Measure(text.Substring(0, starts[mid]) + "…", font) <= width)
+            if (Measure(text.Substring(0, starts[mid]) + ellipsis, font) <= width)
                 low = mid;
             else
                 high = mid - 1;
         }
 
-        return text.Substring(0, starts[low]).TrimEnd() + "…";
+        return text.Substring(0, starts[low]).TrimEnd() + ellipsis;
     }
 
     private static int Measure(string text, Font font)
@@ -602,7 +662,7 @@ internal sealed class AudioWidget : Form
     private void UpdateToolTips()
     {
         toolTips.Clear();
-        toolTips.Add(Handle, gearButton, "Ouvrir le panneau Son", textFont);
+        toolTips.Add(Handle, gearButton, Loc.T("OpenSoundSettings"), textFont);
         foreach (Line line in lines)
         {
             if (line.ToolTip == null)
@@ -629,7 +689,7 @@ internal sealed class AudioWidget : Form
 
         if (AnyMenuVisible &&
             !ContainsPointer(settingsMenu, pointer) && !ContainsPointer(opacityMenu, pointer) &&
-            !ContainsPointer(deviceMenu, pointer) &&
+            !ContainsPointer(languageMenu, pointer) && !ContainsPointer(deviceMenu, pointer) &&
             (WidgetNative.IsButtonDown(1) || WidgetNative.IsButtonDown(2) || WidgetNative.IsButtonDown(4)))
             CloseMenus();
 
@@ -798,7 +858,7 @@ internal static class WidgetSettings
         SaveSetting("opacity.txt", percent.ToString(CultureInfo.InvariantCulture));
     }
 
-    private static void SaveSetting(string filename, string text)
+    public static void SaveSetting(string filename, string text)
     {
         string temporary = null;
         try
@@ -830,7 +890,7 @@ internal static class WidgetSettings
         }
     }
 
-    private static string GetSettingPath(string filename)
+    public static string GetSettingPath(string filename)
     {
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         return string.IsNullOrEmpty(appData) ? null : Path.Combine(appData, "WidgetAudio", filename);

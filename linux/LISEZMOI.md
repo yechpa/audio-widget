@@ -4,7 +4,7 @@ Le widget affiche la sortie et le micro par défaut ainsi que les applications q
 
 ## Installation
 
-Depuis le dossier du projet, lancez `sh install.sh`. Le script vérifie Python 3.10 ou plus récent, PySide6 et `pactl`. S’il manque quelque chose, il affiche les commandes à exécuter, sans rien installer lui-même. Sinon, il crée le raccourci **Widget audio** (un seul fichier, dans `~/.local/share/applications`).
+Depuis le dossier du projet, lancez `sh install.sh`. Le script vérifie Python 3.10 ou plus récent, PySide6 et `pactl`. S’il manque quelque chose, il affiche les commandes à exécuter, sans rien installer lui-même. Sinon, il crée le raccourci **Widget audio** (un seul fichier, dans `~/.local/share/applications`, ou `$XDG_DATA_HOME/applications` si cette variable est un chemin absolu).
 
 | Distribution | Commandes à exécuter si les dépendances manquent |
 | --- | --- |
@@ -30,6 +30,7 @@ Une fois les dépendances disponibles, relancez `sh install.sh` (ou la dernière
 - Cliquez sur le nom ou sur `▾` à côté de **SORTIE** ou de **MICRO** pour ouvrir la liste. Le périphérique par défaut est coché. Choisir un périphérique, même déjà coché, le définit comme périphérique par défaut et tente d’y déplacer les flux actifs correspondants.
 - Cliquez sur `⚙` pour ouvrir les réglages Son. Cliquez sur `✕` pour fermer le widget.
 - Faites un clic droit pour choisir **Quitter**, régler l’**Opacité** (100, 80, 65 ou 50 %) ou cocher **Lancer à l'ouverture de session**. L’opacité initiale est de 80 %. Le widget passe à 100 % au survol et lorsqu’un menu est ouvert.
+- Dans le sous-menu **Langue / Language** du clic droit, choisissez **English** ou **Français** pour imposer la langue de l’interface. Par défaut, **Automatique / Automatic** affiche le widget en français si le système est en français, et en anglais sinon.
 - Le démarrage automatique est désactivé au départ. Si vous déplacez le projet ou son environnement virtuel, recréez le raccourci et décochez puis recochez la case de démarrage automatique si elle était activée.
 
 ## Limites connues
