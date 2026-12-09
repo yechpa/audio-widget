@@ -11,6 +11,22 @@
 
 The **calls** line appears with `⚠` only when the communications device differs from the default device. Next to an application, the symbol indicates that the app uses a device other than either of those two.
 
+## Install, update, uninstall
+
+Run these commands from the `windows` folder. They work on Windows 11 without administrator rights.
+
+- Run `deploy.cmd` to build and install the widget in `%LOCALAPPDATA%\AudioWidget` for your account. The script adds **Widget audio** to the Start menu and opens the widget. Use `deploy.cmd /nostart` to leave it closed.
+- Run `deploy.cmd` again to update. If you’ve enabled **Start with Windows**, the script updates that entry to point to the installed copy. Use the widget’s right-click menu to change that setting.
+- Run `uninstall.cmd` to remove the installed copy, Start menu shortcut and startup entry. Use `uninstall.cmd /purge` to also delete the saved position, opacity and language from `%APPDATA%\WidgetAudio`.
+
+If you launched `bin\WidgetAudio.exe` manually, close it before running `deploy.cmd` so the compiler can replace that file.
+
+Use `deploy.cmd /?` or `uninstall.cmd /?` for help.
+
+Run `tests\scripts-smoke.cmd` to check installation, update, a failed build, startup entry handling, removal, purge and repeated removal. It uses a stub executable, temporary folders and a disposable Run key under `HKCU\Software\AudioWidgetTest`. If registry writes are blocked, it reports that and continues with the file and shortcut checks.
+
+`AUDIO_WIDGET_START_MENU` overrides the user’s Programs folder and `AUDIO_WIDGET_RUN_KEY` overrides `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Set `AUDIO_WIDGET_EXE` to supply an executable to `deploy.cmd` and bypass the build.
+
 ## Known limitations
 
 - An application listed in the widget has opened the device, even if you cannot hear any sound.

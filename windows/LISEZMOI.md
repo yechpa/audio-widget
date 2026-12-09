@@ -11,6 +11,22 @@
 
 La ligne « appels » n’apparaît, avec `⚠`, que si le périphérique de communication diffère du périphérique par défaut. À côté d’une application, il indique qu’elle utilise un autre périphérique que ces deux-là.
 
+## Installer, mettre à jour et désinstaller
+
+Lancez ces commandes depuis le dossier `windows`. Elles fonctionnent sous Windows 11 sans droits d’administration.
+
+- Lancez `deploy.cmd` pour compiler et installer le widget dans `%LOCALAPPDATA%\AudioWidget` pour votre compte. Le script ajoute **Widget audio** au menu Démarrer et ouvre le widget. Utilisez `deploy.cmd /nostart` pour le laisser fermé.
+- Relancez `deploy.cmd` pour mettre le widget à jour. Si vous avez activé « Lancer au démarrage de Windows », le script fait pointer cette entrée vers la copie installée. Pour modifier ce réglage, faites un clic droit sur le widget.
+- Lancez `uninstall.cmd` pour supprimer la copie installée, le raccourci du menu Démarrer et l’entrée de démarrage. Utilisez `uninstall.cmd /purge` pour effacer aussi la position, l’opacité et la langue enregistrées dans `%APPDATA%\WidgetAudio`.
+
+Si vous avez lancé `bin\WidgetAudio.exe` manuellement, fermez-le avant d’exécuter `deploy.cmd` pour que le compilateur puisse remplacer ce fichier.
+
+Utilisez `deploy.cmd /?` ou `uninstall.cmd /?` pour afficher l’aide.
+
+Lancez `tests\scripts-smoke.cmd` pour vérifier l’installation, la mise à jour, l’échec d’une compilation, la gestion de l’entrée de démarrage, la désinstallation, la purge et la répétition de la désinstallation. Le test utilise un exécutable factice, des dossiers temporaires et une clé Run temporaire sous `HKCU\Software\AudioWidgetTest`. Si l’écriture dans le registre est bloquée, le test le signale et poursuit les vérifications sur les fichiers et le raccourci.
+
+`AUDIO_WIDGET_START_MENU` permet de choisir un autre dossier de programmes et `AUDIO_WIDGET_RUN_KEY` une autre clé que `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Définissez `AUDIO_WIDGET_EXE` pour fournir un exécutable à `deploy.cmd` et passer l’étape de compilation.
+
 ## Limites connues
 
 - Une application affichée a ouvert le périphérique, même si aucun son n’est audible.

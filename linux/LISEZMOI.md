@@ -22,6 +22,33 @@ PYTHON=.venv/bin/python sh install.sh
 
 Une fois les dépendances disponibles, relancez `sh install.sh` (ou la dernière commande ci-dessus avec l’environnement virtuel) pour créer le raccourci **Widget audio**.
 
+## Mise à jour et désinstallation
+
+Depuis le dossier `linux/` d’une copie à jour du projet, y compris sur un partage réseau, exécutez la commande suivante.
+
+```sh
+sh deploy.sh
+```
+
+Le script vérifie les dépendances, arrête le widget en cours d’exécution et remplace la copie locale dans `~/.local/share/audio-widget` (ou `$XDG_DATA_HOME/audio-widget` si la variable contient un chemin absolu). Il met à jour le raccourci d’application et, s’il existe, le raccourci de démarrage automatique, puis lance le widget. Utilisez `sh deploy.sh --no-start` pour le laisser arrêté. Si vous utilisez un environnement virtuel, indiquez le chemin absolu de son exécutable Python dans `PYTHON` et conservez l’environnement dans un dossier local fixe. La commande `sh install.sh --check` vérifie les dépendances sans écrire de fichiers.
+
+Pour supprimer le widget ainsi que sa position, son opacité et sa langue enregistrées, exécutez cette commande depuis un autre dossier que celui de l’installation.
+
+```sh
+sh ~/.local/share/audio-widget/uninstall.sh --purge
+```
+
+Omettez `--purge` pour conserver les réglages. Si vous avez utilisé un chemin absolu pour `XDG_DATA_HOME`, adaptez le chemin vers le script et gardez les mêmes variables XDG que lors du déploiement.
+
+Pour supprimer une ancienne version installée avant l’ajout des scripts de déploiement et de désinstallation, exécutez les commandes suivantes.
+
+```sh
+pkill -f 'm widgetaudio'
+rm -f ~/.local/share/applications/widget-audio.desktop ~/.config/autostart/widget-audio.desktop
+```
+
+Supprimez ensuite l’ancien dossier du projet. Si vous utilisiez des chemins XDG absolus, supprimez les raccourcis aux emplacements correspondants.
+
 ## Lancement et utilisation
 
 - Ouvrez **Widget audio** depuis le menu des applications, ou lancez `python3 -m widgetaudio` depuis le dossier du projet. Si vous utilisez l’environnement virtuel, lancez `.venv/bin/python -m widgetaudio`.
@@ -31,7 +58,7 @@ Une fois les dépendances disponibles, relancez `sh install.sh` (ou la dernière
 - Cliquez sur `⚙` pour ouvrir les réglages Son. Cliquez sur `✕` pour fermer le widget.
 - Faites un clic droit pour choisir **Quitter**, régler l’**Opacité** (100, 80, 65 ou 50 %) ou cocher **Lancer à l'ouverture de session**. L’opacité initiale est de 80 %. Le widget passe à 100 % au survol et lorsqu’un menu est ouvert.
 - Dans le sous-menu **Langue / Language** du clic droit, choisissez **English** ou **Français** pour imposer la langue de l’interface. Par défaut, **Automatique / Automatic** affiche le widget en français si le système est en français, et en anglais sinon.
-- Le démarrage automatique est désactivé au départ. Si vous déplacez le projet ou son environnement virtuel, recréez le raccourci et décochez puis recochez la case de démarrage automatique si elle était activée.
+- Le démarrage automatique est désactivé au départ. Si vous avez créé le raccourci avec `install.sh` et déplacez le projet ou son environnement virtuel, recréez le raccourci et décochez puis recochez la case de démarrage automatique si elle était activée.
 
 ## Limites connues
 

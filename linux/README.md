@@ -22,6 +22,33 @@ PYTHON=.venv/bin/python sh install.sh
 
 Once the dependencies are available, run `sh install.sh` again (or the last command above if you use the virtual environment) to create the **Widget audio** shortcut.
 
+## Update and uninstall
+
+Run the following command from the `linux/` folder of a fresh copy of the project. The copy can be on a network share.
+
+```sh
+sh deploy.sh
+```
+
+The script checks dependencies, stops the running widget and replaces the local copy at `~/.local/share/audio-widget` (or `$XDG_DATA_HOME/audio-widget` if the variable is an absolute path). It updates the application shortcut and any existing start-at-login shortcut, then starts the widget. Use `sh deploy.sh --no-start` to leave it stopped. If you use a virtual environment, set `PYTHON` to the absolute path of its Python executable in a stable local folder. Use `sh install.sh --check` to check dependencies without writing any files.
+
+Run the following command from outside the installed folder to remove the widget and its saved position, opacity and language.
+
+```sh
+sh ~/.local/share/audio-widget/uninstall.sh --purge
+```
+
+Omit `--purge` to keep the settings. If you deployed with an absolute `XDG_DATA_HOME`, use it in the path to `uninstall.sh` and keep the same XDG settings you used for deployment.
+
+Use these commands if you installed an older version before the deployment and uninstall scripts existed.
+
+```sh
+pkill -f 'm widgetaudio'
+rm -f ~/.local/share/applications/widget-audio.desktop ~/.config/autostart/widget-audio.desktop
+```
+
+Then delete the old project folder. If you used absolute XDG paths, remove the shortcuts from those locations.
+
 ## Launching and using the widget
 
 - Open **Widget audio** from the applications menu, or run `python3 -m widgetaudio` from the project folder. If you use the virtual environment, run `.venv/bin/python -m widgetaudio`.
@@ -31,7 +58,7 @@ Once the dependencies are available, run `sh install.sh` again (or the last comm
 - Click `⚙` to open Sound settings. Click `✕` to close the widget.
 - Right-click to choose **Quit**, adjust **Opacity** (100%, 80%, 65% or 50%) or check **Start at login**. The initial opacity is 80%. The widget displays at 100% opacity when you hover over it or open a menu.
 - In the **Langue / Language** submenu of the right-click menu, choose **English** or **Français** to force the interface language. The default, **Automatic / Automatique**, uses French when the system is set to French and English otherwise.
-- Automatic startup is off by default. If you move the project or its virtual environment, recreate the shortcut. If you had enabled automatic startup, clear and reselect **Start at login**.
+- Automatic startup is off by default. If you created the shortcut with `install.sh` and move the project or its virtual environment, recreate the shortcut and, if enabled, clear and reselect **Start at login**.
 
 ## Known limitations
 
