@@ -4,6 +4,10 @@ Petit widget toujours au premier plan qui montre la **sortie** et l'**entrée** 
 
 Né d'un problème courant : après un appel Teams avec un casque, un appel WhatsApp part sur le mauvais micro, sans qu'on sache lequel.
 
+![Le widget sous Windows : sortie et entrée par défaut, et l'application qui les utilise](docs/images/widget-windows.png)
+
+Quand une application utilise un autre périphérique que le défaut, la ligne porte un avertissement :
+
 ```text
 ┌─────────────────────────────────────────────┐
 │ SORTIE  Headphones (Example)  ▾   ⚙   ✕     │

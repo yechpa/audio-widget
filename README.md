@@ -4,6 +4,10 @@ A small always-on-top widget that shows which audio **output** and **input** you
 
 Born from a common problem: after a Teams call on a headset, a WhatsApp call ends up on the wrong microphone, and nothing tells you which one.
 
+![The widget on Windows, showing the default output and input and the application using them](docs/images/widget-windows.png)
+
+When an application uses a device other than the default, the row gets a warning:
+
 ```text
 ┌─────────────────────────────────────────────┐
 │ OUTPUT  Headphones (Example)  ▾   ⚙   ✕     │
