@@ -1,0 +1,38 @@
+# audio-widget
+
+A small always-on-top widget that shows which audio **output** and **input** your system uses by default, and which applications are using them right now. It can also switch the default device with one click.
+
+Born from a common problem: after a Teams call on a headset, a WhatsApp call ends up on the wrong microphone, and nothing tells you which one.
+
+```text
+┌──────────────────────────────────────────┐
+│ SORTIE  Headphones (Example)  ▾   ⚙   ✕ │
+│   ● brave                                │
+├──────────────────────────────────────────┤
+│ MICRO   Microphone (USB PnP Audio Device) ▾ │
+│   ● WhatsApp → Microphone (Built-in)   ⚠ │
+└──────────────────────────────────────────┘
+```
+
+- `● App` : the application uses the default device. `● App → Device ⚠` : it uses another one.
+- `▾` : pick a device (Windows: all roles incl. communications; Linux: default + running streams).
+- `⚙` : open the system sound settings. `✕` : close.
+- Semi-transparent (80 % by default, opaque on hover), draggable, remembers its position.
+
+The interface text is in French.
+
+| Platform | Folder | Stack |
+|---|---|---|
+| Windows 11 | [`windows/`](windows) | C# (.NET Framework 4, built with the bundled `csc.exe`), Core Audio |
+| Ubuntu, CachyOS and other PipeWire/PulseAudio desktops (GNOME, KDE; X11 and Wayland through XWayland) | [`linux/`](linux) | Python 3.10+, PySide6, `pactl` |
+
+Each folder has its own `LISEZMOI.md` (French) with build/install steps. Design notes and plans are in [`docs/`](docs).
+
+## Limits
+- "Uses" means the application opened the device, not that sound is audible.
+- Some apps (Teams, Zoom) choose their own device and may ignore the default.
+- Windows uses an undocumented interface (`IPolicyConfig`) to switch devices; a Windows update could break it.
+- No audio is recorded or listened to, nothing is sent over the network.
+
+## License
+GPL-3.0. See [`LICENSE`](LICENSE).

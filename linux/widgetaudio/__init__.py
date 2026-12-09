@@ -1,0 +1,1 @@
+"""Linux audio widget package."""
