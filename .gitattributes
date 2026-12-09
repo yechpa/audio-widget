@@ -1,0 +1,2 @@
+linux/*.sh text eol=lf
+tools/publish-to-share.cmd text eol=crlf
